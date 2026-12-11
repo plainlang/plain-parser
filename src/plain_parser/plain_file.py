@@ -340,9 +340,6 @@ def process_imports(
 
         if REQUIRED_CONCEPTS_DIRECTIVE in plain_file_parse_result.plain_source_obj.metadata:
             for item in plain_file_parse_result.plain_source_obj.metadata[REQUIRED_CONCEPTS_DIRECTIVE]:
-                assert isinstance(
-                    item, str
-                ), f"Syntax error: Invalid {REQUIRED_CONCEPTS_DIRECTIVE} metadata. Expected a string."
                 new_concepts, _ = concept_utils.extract_concepts_from_definition(item)
                 required_concepts.extend(new_concepts)
 
@@ -376,28 +373,64 @@ def syntax_error_at(line_number: int | None, module_name: str | None) -> str:
     return where
 
 
-def read_plain_source_metadata(plain_source_text):
+def is_blank(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def normalize_list_keys(metadata: dict, subject: str) -> None:
+    """Wrap single values in lists for module and concept keys. Reject blanks and entries of the wrong type."""
+    for directive in [IMPORT_DIRECTIVE, REQUIRES_DIRECTIVE, EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]:
+        if directive not in metadata:
+            continue
+        is_module_key = directive in (IMPORT_DIRECTIVE, REQUIRES_DIRECTIVE)
+        if is_blank(metadata[directive]):
+            what = "module" if is_module_key else "concept"
+            raise PlainSyntaxError(
+                f"Plain syntax error: {subject} has an empty `{directive}:`. List at least one {what}, or remove the key."
+            )
+        if isinstance(metadata[directive], dict):
+            # A mapping is only valid as an entry of the list: YAML reads an unquoted `- :A:` as one.
+            example = "[module_name]" if is_module_key else '[":ConceptName:"]'
+            raise PlainSyntaxError(
+                f"Plain syntax error: {subject} has a mapping under `{directive}:`. "
+                f"Expected a list, e.g. `{directive}: {example}`."
+            )
+        if not isinstance(metadata[directive], list):
+            metadata[directive] = [metadata[directive]]
+        for entry in metadata[directive]:
+            if is_blank(entry):
+                raise PlainSyntaxError(
+                    f"Plain syntax error: {subject} lists an empty entry under `{directive}:`. Remove it, or fill it in."
+                )
+            # YAML reads an unquoted `- :A:` as a one-key mapping; an empty mapping names no concept.
+            is_valid = isinstance(entry, str) or (not is_module_key and isinstance(entry, dict) and bool(entry))
+            if not is_valid:
+                expected = "a module name" if is_module_key else "a concept, e.g. :ConceptName:"
+                raise PlainSyntaxError(
+                    f"Plain syntax error: {subject} lists an invalid entry under `{directive}:` (`{entry}`). "
+                    f"Expected {expected}."
+                )
+
+
+def read_plain_source_metadata(plain_source_text: str, module_name: str | None = None) -> frontmatter.Post:
     try:
         plain_source_obj = frontmatter.loads(plain_source_text)
     except Exception as e:
         raise PlainSyntaxError(f"Plain syntax error: Invalid frontmatter: {e}")
 
+    subject = f"Module '{module_name}'" if module_name else "Module"
+
+    normalize_list_keys(plain_source_obj.metadata, subject)
+
     for directive in [EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]:
         if directive in plain_source_obj.metadata:
-            assert isinstance(
-                plain_source_obj.metadata[directive], list
-            ), f"Syntax error: Invalid {directive} metadata. Expected a list."
             prepared_metadata = []
             for item in plain_source_obj.metadata[directive]:
                 if isinstance(item, dict):
                     for k, v in item.items():
                         prepared_metadata.append(f"- {k}: {v}")
-                elif isinstance(item, str):
-                    prepared_metadata.append(f"- {item}")
                 else:
-                    raise PlainSyntaxError(
-                        f"Plain syntax error: Invalid {directive} metadata. Expected a dictionary or a string."
-                    )
+                    prepared_metadata.append(f"- {item}")
 
             plain_source_obj.metadata[directive] = prepared_metadata
 
@@ -550,14 +583,15 @@ def parse_plain_source(  # noqa: C901
 ) -> PlainFileParseResult:
     plain_source_text = normalize_line_endings(plain_source_text)
 
-    plain_source_obj = read_plain_source_metadata(plain_source_text)
+    plain_source_obj = read_plain_source_metadata(plain_source_text, module_name)
 
     plain_source = PLAIN_SOURCE_TEMPLATE.copy()
 
     if IMPORT_DIRECTIVE in plain_source_obj.metadata:
+        imports: list[str] = plain_source_obj.metadata[IMPORT_DIRECTIVE]
         required_concepts = process_imports(
             plain_source,
-            plain_source_obj.metadata[IMPORT_DIRECTIVE],
+            imports,
             code_variables,
             template_dirs,
             imported_modules,
