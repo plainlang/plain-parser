@@ -1,4 +1,5 @@
 import contextlib
+import importlib.metadata
 import io
 import json
 import os
@@ -14,6 +15,13 @@ from plain_parser import cli, loaders, plain_file
 @pytest.fixture
 def cli_specs_dir(get_test_data_path):
     return get_test_data_path("data/cli")
+
+
+def test_version_prints_the_installed_version(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(["--version"])
+    assert exc_info.value.code == 0
+    assert capsys.readouterr().out.strip() == f"plain-parser {importlib.metadata.version('plain-parser')}"
 
 
 def test_check_valid_module_exits_zero(cli_specs_dir, capsys):

@@ -17,11 +17,14 @@ pip install plain-parser
 ```
 plain-parser check <file.plain> [--template-dir DIR] [--tests-folder DIR]... [--config-name NAME]
 plain-parser parse <file.plain> [--template-dir DIR] [--tests-folder DIR]... [--config-name NAME]
+plain-parser --version
 ```
 
-Both commands parse the module and its `requires` chain, bind the test plain files under the tests folders to the
-functionalities, check that every linked resource is an existing file (not a directory), and walk the module's
-functionalities. They stop at the first error.
+`check` and `parse` both parse the module and its `requires` chain, bind the test plain files under the tests
+folders to the functionalities, check that every linked resource is an existing file (not a directory), and walk
+the module's functionalities. They stop at the first error.
+
+`--version` prints `plain-parser <version>`.
 
 ### `check`
 
