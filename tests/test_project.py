@@ -222,11 +222,12 @@ def test_scenario_concepts_are_checked_against_the_bound_module(tmp_path):
     )
 
 
-def test_scenarios_see_imported_and_exported_concepts(tmp_path):
+@pytest.mark.parametrize("exports", ['":Task:"', '[":Task:"]'])
+def test_scenarios_see_imported_and_exported_concepts(tmp_path, exports):
     write(tmp_path / "shared.plain", "***definitions***\n\n- :Clock: tells the time.\n")
     write(
         tmp_path / "core.plain",
-        '---\nexported_concepts: [":Task:"]\n---\n\n***definitions***\n\n- :Task: is a thing to do.\n\n'
+        f"---\nexported_concepts: {exports}\n---\n\n***definitions***\n\n- :Task: is a thing to do.\n\n"
         "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nA :Task: is stored.\n",
     )
     write(

@@ -1,7 +1,7 @@
 import pytest
 
 from plain_parser import plain_file
-from plain_parser.exceptions import ImportedModuleWithFunctionalitiesError
+from plain_parser.exceptions import ImportedModuleWithFunctionalitiesError, PlainSyntaxError
 
 
 def test_imported_module_with_functionalities(load_test_data, get_test_data_path):
@@ -59,3 +59,23 @@ def test_diamond_imports(load_test_data, get_test_data_path):
             }
         ],
     }
+
+
+def test_scalar_import_is_a_list_of_one(get_test_data_path):
+    _, marshalled, _ = plain_file.plain_file_parser("scalar_import_main.plain", [get_test_data_path("data/imports")])
+
+    assert [req["markdown"] for req in marshalled["implementation reqs"]] == [
+        "- A requirement from the imported module.",
+        '- The main executable file should be called "hello_world.py".',
+    ]
+
+
+def test_scalar_required_concept_must_be_defined_by_importer(tmp_path):
+    # top has no implementation reqs of its own; the ones it imports from lib satisfy the check.
+    (tmp_path / "lib.plain").write_text(
+        '---\nrequired_concepts: ":Needed:"\n---\n\n***implementation reqs***\n\n- A req.\n'
+    )
+    (tmp_path / "top.plain").write_text("---\nimport: [lib]\n---\n\n***functional specs***\n\n# main\nDisplay text.\n")
+
+    with pytest.raises(PlainSyntaxError, match="Missing required concepts: :Needed:"):
+        plain_file.plain_file_parser("top.plain", [str(tmp_path)])
