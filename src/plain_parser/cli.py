@@ -1,7 +1,8 @@
 """Command-line entry point: ``plain-parser {check,parse} <file.plain> [--template-dir DIR] [--tests-folder DIR]...
-[--config-name NAME]``."""
+[--config-name NAME]``, or ``plain-parser --version``."""
 
 import argparse
+import importlib.metadata
 import json
 import os
 import sys
@@ -22,8 +23,16 @@ class AmbiguousConfigFileError(Exception):
     pass
 
 
+def installed_version() -> str:
+    try:
+        return importlib.metadata.version("plain-parser")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="plain-parser", description="Tools for ***plain specification files.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {installed_version()}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     check_parser = subparsers.add_parser(
