@@ -308,19 +308,19 @@ def test_without_non_functional_requirement(get_test_data_path):
         )
 
 
-def test_missing_impl_reqs_with_requires_adds_hint():
+def test_missing_impl_reqs_with_base_adds_hint():
     plain_source = {plain_spec.NON_FUNCTIONAL_REQUIREMENTS: None}
     with pytest.raises(
         PlainSyntaxError,
         match="not inherited from base modules — add them to this module, or list a module that provides them under 'imports'",
     ):
-        plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_requires=True)
+        plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_base=True)
 
 
-def test_missing_impl_reqs_without_requires_has_no_hint():
+def test_missing_impl_reqs_without_base_has_no_hint():
     plain_source = {plain_spec.NON_FUNCTIONAL_REQUIREMENTS: None}
     with pytest.raises(PlainSyntaxError) as exc_info:
-        plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_requires=False)
+        plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_base=False)
     assert "base modules" not in str(exc_info.value)
 
 
@@ -907,9 +907,9 @@ def test_exported_concepts_invalid(get_test_data_path, fixture, expected_word):
         plain_file.plain_file_parser(fixture, [get_test_data_path("data/plainfileparser")])
 
 
-def test_requires_without_definitions(get_test_data_path):
+def test_base_without_definitions(get_test_data_path):
     _, plain_source, _ = plain_file.plain_file_parser(
-        "requires_without_definitions_example.plain",
+        "base_without_definitions_example.plain",
         [get_test_data_path("data/plainfileparser")],
     )
     assert plain_source[plain_spec.DEFINITIONS] == [{"markdown": "- :Concept: is a concept."}]

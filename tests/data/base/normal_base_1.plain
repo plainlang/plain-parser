@@ -1,6 +1,6 @@
 ---
 base:
-  - diamond_requires_common
+  - normal_base_common
 ---
 
 ***definitions***

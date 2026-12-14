@@ -1,15 +1,11 @@
 ---
 base:
-  - normal_requires_common
+  - circular_base_main
 ---
 
 ***definitions***
 
 - :App: is a web application.
-
-***implementation reqs***
-
-- An implementation requirement.
 
 ***functional specs***
 

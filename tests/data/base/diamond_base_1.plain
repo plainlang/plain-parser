@@ -1,11 +1,15 @@
 ---
 base:
-  - circular_requires_main
+  - diamond_base_common
 ---
 
 ***definitions***
 
 - :App: is a web application.
+
+***implementation reqs***
+
+- An implementation requirement.
 
 ***functional specs***
 
