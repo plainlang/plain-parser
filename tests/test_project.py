@@ -232,7 +232,7 @@ def test_scenarios_see_imported_and_exported_concepts(tmp_path, exports):
     )
     write(
         tmp_path / "todo.plain",
-        "---\nrequires:\n  - core\nimport:\n  - shared\n---\n\n***implementation reqs***\n\n- A req.\n\n"
+        "---\nbase:\n  - core\nimports:\n  - shared\n---\n\n***implementation reqs***\n\n- A req.\n\n"
         "***functional specs***\n\n# add-task\nA :Task: can be added at a :Clock: time.\n",
     )
     write(
@@ -255,7 +255,7 @@ def test_required_module_scenarios_do_not_see_the_top_modules_concepts(tmp_path)
         tmp_path / "core.plain",
         "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n",
     )
-    write(tmp_path / "todo.plain", "---\nrequires:\n  - core\n---\n\n" + MODULE)
+    write(tmp_path / "todo.plain", "---\nbase:\n  - core\n---\n\n" + MODULE)
     write(
         tmp_path / "tests" / "core" / "store-task.plain",
         scenario_file("core", "store-task", "# stores\nA :Task: is kept.\n"),
@@ -306,7 +306,7 @@ def test_completeness_covers_the_required_modules_first(tmp_path):
         tmp_path / "core.plain",
         "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n",
     )
-    write(tmp_path / "todo.plain", "---\nrequires:\n  - core\n---\n\n" + MODULE)
+    write(tmp_path / "todo.plain", "---\nbase:\n  - core\n---\n\n" + MODULE)
 
     with pytest.raises(MissingTestPlainFileError, match="Functionality core:store-task has no test plain file"):
         parse(tmp_path, require_test_plain_files=True)

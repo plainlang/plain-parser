@@ -1,4 +1,4 @@
-"""A module with its requires chain and the test plain files bound to its functionalities."""
+"""A module with its base chain and the test plain files bound to its functionalities."""
 
 import os
 from dataclasses import dataclass
@@ -148,7 +148,7 @@ def check_test_plain_files(chain: list[tuple[str, dict]], bound: list[BoundTestP
 def parse_project(
     plain_file_name: str, template_dirs: list[str], tests_folders: list[str], require_test_plain_files: bool
 ) -> ProjectParseResult:
-    """Parse a module with its requires chain and bind the test plain files under ``tests_folders`` to its functionalities.
+    """Parse a module with its base chain and bind the test plain files under ``tests_folders`` to its functionalities.
 
     ``template_dirs[0]`` is the entry module's directory; test plain files are named relative to it. With
     ``require_test_plain_files``, every functionality of every module in the chain needs a test plain file.

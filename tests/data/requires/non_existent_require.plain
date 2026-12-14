@@ -1,5 +1,5 @@
 ---
-requires:
+base:
   - require_that_does_not_exist
 ---
 

@@ -28,13 +28,16 @@ from plain_parser.loaders import find_large_base64_blob
 
 RESOURCE_MARKER = "[resource]"
 
-IMPORT_DIRECTIVE = "import"
-REQUIRES_DIRECTIVE = "requires"
-PREVIOUS_SYNTAX_HINT = (
-    "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported."
-)
+BASE_DIRECTIVE = "base"
+IMPORTS_DIRECTIVE = "imports"
 REQUIRED_CONCEPTS_DIRECTIVE = "required_concepts"
 EXPORTED_CONCEPTS_DIRECTIVE = "exported_concepts"
+
+OUTDATED_DIRECTIVES: dict[str, str] = {"requires": BASE_DIRECTIVE, "import": IMPORTS_DIRECTIVE}
+
+OUTDATED_FUNCTIONALITY_SYNTAX_HINT = (
+    "A functionality is a `# <func-id>` heading followed by its body; the previous syntax is not supported."
+)
 
 PLAIN_SOURCE_FILE_EXTENSION = ".plain"
 
@@ -139,7 +142,8 @@ def find_linked_resources(tokens, template_dirs, where: str = "") -> list[dict]:
             raise PlainSyntaxError(
                 f"Referenced resource '{link.node.target}'{where} is a .plain file. "
                 f"Referencing .plain files through Linked Resources is not supported. "
-                "Please use the import section to include definitions or implementation/test requirements from another module."
+                "Please list the module under `imports:` to include definitions or implementation/test requirements from another "
+                "module."
             )
 
         linked_resources.append({"text": link.node.children[0].content, "target": link.node.target})
@@ -203,8 +207,8 @@ def count_functionalities(plain_source) -> int:
 def validate_functionalities_have_implementation_reqs(plain_source, module_name, has_requires=False) -> None:
     """Raise if the module has functionalities but no implementation reqs are specified.
 
-    ``has_requires`` indicates whether the module depends on another module via ``requires``.
-    Unlike ``import``, ``requires`` does not inherit implementation reqs, so a hint is added to
+    ``has_requires`` indicates whether the module lists base modules under ``base``.
+    Unlike ``imports``, ``base`` does not inherit implementation reqs, so a hint is added to
     steer users who expected inheritance.
     """
     implementation_reqs = plain_source[plain_spec.NON_FUNCTIONAL_REQUIREMENTS]
@@ -220,8 +224,8 @@ def validate_functionalities_have_implementation_reqs(plain_source, module_name,
         )
         if has_requires:
             message += (
-                " Implementation reqs are not inherited through 'requires' — "
-                "add them to this module, or 'import' a module that provides them."
+                " Implementation reqs are not inherited from base modules — "
+                "add them to this module, or list a module that provides them under 'imports'."
             )
         raise PlainSyntaxError(message)
 
@@ -322,7 +326,7 @@ def process_imports(
             raise ImportedModuleWithFunctionalitiesError(
                 f"Module '{module_name}' is imported but contains functional specs. "
                 f"Imported modules may only provide definitions, implementation reqs, and test reqs — "
-                f"use 'requires' instead of 'import' if this module's functionalities should be built on."
+                f"use 'base' instead of 'imports' if this module's functionalities should be built on."
             )
 
         for specification_heading in plain_file_parse_result.plain_source:
@@ -379,10 +383,10 @@ def is_blank(value) -> bool:
 
 def normalize_list_keys(metadata: dict, subject: str) -> None:
     """Wrap single values in lists for module and concept keys. Reject blanks and entries of the wrong type."""
-    for directive in [IMPORT_DIRECTIVE, REQUIRES_DIRECTIVE, EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]:
+    for directive in [IMPORTS_DIRECTIVE, BASE_DIRECTIVE, EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]:
         if directive not in metadata:
             continue
-        is_module_key = directive in (IMPORT_DIRECTIVE, REQUIRES_DIRECTIVE)
+        is_module_key = directive in (IMPORTS_DIRECTIVE, BASE_DIRECTIVE)
         if is_blank(metadata[directive]):
             what = "module" if is_module_key else "concept"
             raise PlainSyntaxError(
@@ -419,7 +423,18 @@ def read_plain_source_metadata(plain_source_text: str, module_name: str | None =
         raise PlainSyntaxError(f"Plain syntax error: Invalid frontmatter: {e}")
 
     subject = f"Module '{module_name}'" if module_name else "Module"
-
+    for outdated_directive, directive in OUTDATED_DIRECTIVES.items():
+        if outdated_directive in plain_source_obj.metadata and directive in plain_source_obj.metadata:
+            raise PlainSyntaxError(
+                f"Plain syntax error: {subject} declares both `{outdated_directive}:` and `{directive}:`. "
+                f"Merge the entries into `{directive}:` and remove the outdated `{outdated_directive}:` key."
+            )
+    for outdated_directive, directive in OUTDATED_DIRECTIVES.items():
+        if outdated_directive in plain_source_obj.metadata:
+            raise PlainSyntaxError(
+                f"Plain syntax error: {subject} uses `{outdated_directive}:`, an outdated format. "
+                f"Rename it to `{directive}:`."
+            )
     normalize_list_keys(plain_source_obj.metadata, subject)
 
     for directive in [EXPORTED_CONCEPTS_DIRECTIVE, REQUIRED_CONCEPTS_DIRECTIVE]:
@@ -524,7 +539,7 @@ def read_sections(plain_source: dict, document: mistletoe.Document, module_name:
                 if current_functionality is None:
                     raise PlainSyntaxError(
                         f"Plain syntax error: {where}: Content before the first `# <func-id>` heading in the "
-                        f"{plain_spec.FUNCTIONAL_REQUIREMENTS} section (`{token_text}`). {PREVIOUS_SYNTAX_HINT}"
+                        f"{plain_spec.FUNCTIONAL_REQUIREMENTS} section (`{token_text}`). {OUTDATED_FUNCTIONALITY_SYNTAX_HINT}"
                     )
                 current_functionality.body.append(token)
                 continue
@@ -564,7 +579,7 @@ def read_sections(plain_source: dict, document: mistletoe.Document, module_name:
             if current_functionality is None:
                 raise PlainSyntaxError(
                     f"Plain syntax error: {where}: Content before the first `# <func-id>` heading in the "
-                    f"{plain_spec.FUNCTIONAL_REQUIREMENTS} section (`{token_text}`). {PREVIOUS_SYNTAX_HINT}"
+                    f"{plain_spec.FUNCTIONAL_REQUIREMENTS} section (`{token_text}`). {OUTDATED_FUNCTIONALITY_SYNTAX_HINT}"
                 )
             current_functionality.body.append(token)
         else:
@@ -587,8 +602,8 @@ def parse_plain_source(  # noqa: C901
 
     plain_source = PLAIN_SOURCE_TEMPLATE.copy()
 
-    if IMPORT_DIRECTIVE in plain_source_obj.metadata:
-        imports: list[str] = plain_source_obj.metadata[IMPORT_DIRECTIVE]
+    if IMPORTS_DIRECTIVE in plain_source_obj.metadata:
+        imports: list[str] = plain_source_obj.metadata[IMPORTS_DIRECTIVE]
         required_concepts = process_imports(
             plain_source,
             imports,
@@ -648,16 +663,16 @@ def parse_plain_source(  # noqa: C901
 
                 if exported_concept not in defined_concepts:
                     message = f"Plain syntax error: {subject} exports undefined concept {exported_concept}."
-                    if REQUIRES_DIRECTIVE in plain_source_obj.metadata:
+                    if BASE_DIRECTIVE in plain_source_obj.metadata:
                         message += (
                             " An exported concept must be defined in this module's definitions or in an "
-                            "imported module; a concept inherited through requires cannot be re-exported."
+                            "imported module; a concept inherited from a base module cannot be re-exported."
                         )
                     raise PlainSyntaxError(message)
 
     required_modules = []
-    if REQUIRES_DIRECTIVE in plain_source_obj.metadata:
-        required_modules = plain_source_obj.metadata[REQUIRES_DIRECTIVE]
+    if BASE_DIRECTIVE in plain_source_obj.metadata:
+        required_modules = plain_source_obj.metadata[BASE_DIRECTIVE]
 
     return PlainFileParseResult(
         plain_source=plain_source,
@@ -732,7 +747,7 @@ def process_required_modules(
     exported_definitions = list[mistletoe.block_token.token]()
     for module_name in required_modules:
         if module_name in modules_trace:
-            raise PlainSyntaxError(f"Plain syntax error: Circular required module detected: {module_name}.")
+            raise PlainSyntaxError(f"Plain syntax error: Circular base module detected: {module_name}.")
 
         if len(all_required_modules) > 0 and module_name == all_required_modules[-1]:
             # Already processed as an earlier entry; its exports are still visible to this module.
@@ -751,7 +766,7 @@ def process_required_modules(
                 # In the future we will support the cases where required modules can be rendered independently
                 # and then merged (somehow).
                 raise PlainSyntaxError(
-                    f"Plain syntax error: There must be a fixed order how required modules are dependent ({module_name})."
+                    f"Plain syntax error: There must be a fixed order how base modules are dependent ({module_name})."
                 )
         else:
             ancestor_exported_definitions = process_required_modules(
@@ -833,7 +848,7 @@ def validate_module_structure(plain_file_parse_result: PlainFileParseResult, mod
         )
 
     if not has_functional_specs_section(plain_file_parse_result.plain_source):
-        # No ***functional specs*** section at all: valid as an import, but not renderable. Usage error.
+        # No ***functional specs*** section at all: valid as an imported module, but not renderable. Usage error.
         raise MissingFunctionalitiesError(
             f"Module '{module_name}' does not have any functionality specified. "
             f"At least one functionality is required for rendering."
@@ -843,7 +858,7 @@ def validate_module_structure(plain_file_parse_result: PlainFileParseResult, mod
         # ***functional specs*** section present but empty: invalid in every role. Syntax error.
         raise PlainSyntaxError(
             f"Plain syntax error: Module '{module_name}' has a '{plain_spec.FUNCTIONAL_REQUIREMENTS}' section "
-            f"without a `# <func-id>` heading. {PREVIOUS_SYNTAX_HINT}"
+            f"without a `# <func-id>` heading. {OUTDATED_FUNCTIONALITY_SYNTAX_HINT}"
         )
 
     validate_functionalities_have_implementation_reqs(
@@ -909,8 +924,8 @@ def _parse_module(
         modules_trace=[],
     )
 
-    # Check the top module's structure, walk its requires, finish the top module's checks, then validate
-    # every required module top-down.
+    # Check the top module's structure, walk its base chain, finish the top module's checks, then validate
+    # every base module top-down.
     validate_module_structure(plain_file_parse_result, module_name)
 
     required: dict[str, RequiredModule] = {}
@@ -934,17 +949,17 @@ def _parse_module(
 
 
 def plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]:
-    """Parse a module, validating it and every module in its ``requires`` chain."""
+    """Parse a module, validating it and every module in its base chain."""
     module_name, marshalled_plain_source, required_modules, _ = _parse_module(plain_source_file_name, template_dirs)
     return module_name, marshalled_plain_source, required_modules
 
 
 def parse_module_chain(plain_file_name: str, template_dirs: list[str]) -> list[tuple[str, dict]]:
-    """Parse a module and every module in its ``requires`` chain.
+    """Parse a module and every module in its base chain.
 
     Returns ``(module name, marshalled plain source tree)`` pairs: every required module
     first, deepest ancestors first, then the module itself. A module reached through more
-    than one ``requires`` path appears once, at its first (deepest) position.
+    than one ``base`` path appears once, at its first (deepest) position.
     """
     module_name, marshalled_plain_source, _, chain = _parse_module(plain_file_name, template_dirs)
     return chain + [(module_name, marshalled_plain_source)]

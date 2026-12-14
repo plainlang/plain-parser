@@ -9,7 +9,7 @@ def test_imported_module_with_functionalities(load_test_data, get_test_data_path
     template_dirs = [get_test_data_path("data/imports")]
     with pytest.raises(
         ImportedModuleWithFunctionalitiesError,
-        match="use 'requires' instead of 'import'",
+        match="use 'base' instead of 'imports'",
     ):
         plain_file.parse_plain_source(plain_source_text, {}, template_dirs, [], [])
 
@@ -75,7 +75,7 @@ def test_scalar_required_concept_must_be_defined_by_importer(tmp_path):
     (tmp_path / "lib.plain").write_text(
         '---\nrequired_concepts: ":Needed:"\n---\n\n***implementation reqs***\n\n- A req.\n'
     )
-    (tmp_path / "top.plain").write_text("---\nimport: [lib]\n---\n\n***functional specs***\n\n# main\nDisplay text.\n")
+    (tmp_path / "top.plain").write_text("---\nimports: [lib]\n---\n\n***functional specs***\n\n# main\nDisplay text.\n")
 
     with pytest.raises(PlainSyntaxError, match="Missing required concepts: :Needed:"):
         plain_file.plain_file_parser("top.plain", [str(tmp_path)])

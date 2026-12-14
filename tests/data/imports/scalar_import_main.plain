@@ -1,5 +1,5 @@
 ---
-import: scalar_import_lib
+imports: scalar_import_lib
 ---
 
 ***implementation reqs***

@@ -37,12 +37,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     check_parser = subparsers.add_parser(
         "check",
-        help="Validate a .plain module, its requires chain and its test plain files, and read every linked file: "
+        help="Validate a .plain module, its base chain and its test plain files, and read every linked file: "
         "binary files and large base64 blobs are rejected.",
     )
     parse_parser = subparsers.add_parser(
         "parse",
-        help="Print the parse result of a .plain module, its requires chain and its test plain files as JSON. "
+        help="Print the parse result of a .plain module, its base chain and its test plain files as JSON. "
         "Linked files are located but never read.",
     )
     for subparser in (check_parser, parse_parser):
@@ -144,7 +144,7 @@ def parse_spec(
     tests_folders: list[str] | None = None,
     require_test_plain_files: bool = False,
 ) -> ParseResult:
-    """Parse the module, its requires chain and its test plain files, resolve the links, and walk the entry's
+    """Parse the module, its base chain and its test plain files, resolve the links, and walk the entry's
     FRIDs; raise on the first error.
 
     Without ``tests_folders`` no test plain files are read. With ``require_test_plain_files``, every functionality needs a
@@ -194,7 +194,7 @@ def check(
     tests_folders: list[str] | None = None,
     require_test_plain_files: bool = False,
 ) -> None:
-    """Raise if the module, its requires chain, its test plain files, or its linked resources are invalid."""
+    """Raise if the module, its base chain, its test plain files, or its linked resources are invalid."""
     parse_spec(plain_file_path, template_dir, True, tests_folders, require_test_plain_files)
 
 
