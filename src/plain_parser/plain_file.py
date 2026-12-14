@@ -63,7 +63,7 @@ class Functionality:
 class PlainFileParseResult:
     plain_source: dict
     plain_source_obj: frontmatter.Post
-    required_modules: list[str]
+    base_modules: list[str]
     required_concepts: list[str]
 
 
@@ -204,10 +204,10 @@ def count_functionalities(plain_source) -> int:
     return len(functionalities) if functionalities is not None else 0
 
 
-def validate_functionalities_have_implementation_reqs(plain_source, module_name, has_requires=False) -> None:
+def validate_functionalities_have_implementation_reqs(plain_source, module_name, has_base=False) -> None:
     """Raise if the module has functionalities but no implementation reqs are specified.
 
-    ``has_requires`` indicates whether the module lists base modules under ``base``.
+    ``has_base`` indicates whether the module lists base modules under ``base``.
     Unlike ``imports``, ``base`` does not inherit implementation reqs, so a hint is added to
     steer users who expected inheritance.
     """
@@ -222,7 +222,7 @@ def validate_functionalities_have_implementation_reqs(plain_source, module_name,
             f"Plain syntax error: Module '{module_name}' defines functionalities but specifies no "
             f"{plain_spec.NON_FUNCTIONAL_REQUIREMENTS}. At least one implementation req is required."
         )
-        if has_requires:
+        if has_base:
             message += (
                 " Implementation reqs are not inherited from base modules — "
                 "add them to this module, or list a module that provides them under 'imports'."
@@ -670,14 +670,14 @@ def parse_plain_source(  # noqa: C901
                         )
                     raise PlainSyntaxError(message)
 
-    required_modules = []
+    base_modules = []
     if BASE_DIRECTIVE in plain_source_obj.metadata:
-        required_modules = plain_source_obj.metadata[BASE_DIRECTIVE]
+        base_modules = plain_source_obj.metadata[BASE_DIRECTIVE]
 
     return PlainFileParseResult(
         plain_source=plain_source,
         plain_source_obj=plain_source_obj,
-        required_modules=required_modules,
+        base_modules=base_modules,
         required_concepts=required_concepts,
     )
 
@@ -719,39 +719,39 @@ def parse_plain_file(
 
 
 @dataclass
-class RequiredModule:
-    """A required module as parsed by the requires walk; validated once the top module is complete."""
+class BaseModule:
+    """A base module as parsed by the base walk; validated once the top module is complete."""
 
     parse_result: PlainFileParseResult
-    # Definitions exported to this module by the modules it requires.
+    # Definitions exported to this module by its base modules.
     ancestor_exported_definitions: list[mistletoe.block_token.token]
     code_variables: dict
-    # Definitions this module exports to the modules that require it.
+    # Definitions this module exports to the modules it is a base of.
     exported_definitions: list[mistletoe.block_token.token]
     # Marshalled plain source tree, set once the module is validated.
     tree: dict | None = None
 
 
-def process_required_modules(
-    required_modules: list[str],
+def process_base_modules(
+    base_modules: list[str],
     template_dirs: list[str],
-    all_required_modules: list[str],
+    processed_base_modules: list[str],
     modules_trace: list[str],
-    required: dict[str, RequiredModule],
+    base_chain: dict[str, BaseModule],
 ) -> list[mistletoe.block_token.token]:
-    """Parse every required module, deepest first, without validating it.
+    """Parse every base module, deepest first, without validating it.
 
-    Records each module in ``required`` the first time it is reached (deepest ancestors first) and returns
-    the exported definitions of the directly required modules.
+    Records each module in ``base_chain`` the first time it is reached (deepest ancestors first) and returns
+    the exported definitions of the direct base modules.
     """
     exported_definitions = list[mistletoe.block_token.token]()
-    for module_name in required_modules:
+    for module_name in base_modules:
         if module_name in modules_trace:
             raise PlainSyntaxError(f"Plain syntax error: Circular base module detected: {module_name}.")
 
-        if len(all_required_modules) > 0 and module_name == all_required_modules[-1]:
+        if len(processed_base_modules) > 0 and module_name == processed_base_modules[-1]:
             # Already processed as an earlier entry; its exports are still visible to this module.
-            exported_definitions.extend(required[module_name].exported_definitions)
+            exported_definitions.extend(base_chain[module_name].exported_definitions)
             continue
 
         code_variables: dict = {}
@@ -760,21 +760,21 @@ def process_required_modules(
         )
 
         ancestor_exported_definitions: list[mistletoe.block_token.token] = []
-        if len(plain_file_parse_result.required_modules) == 0:
-            if len(all_required_modules) > 0:
-                # For now we require that there is fixed order how required modules are dependent.
-                # In the future we will support the cases where required modules can be rendered independently
+        if len(plain_file_parse_result.base_modules) == 0:
+            if len(processed_base_modules) > 0:
+                # For now we require that there is fixed order how base modules are dependent.
+                # In the future we will support the cases where base modules can be rendered independently
                 # and then merged (somehow).
                 raise PlainSyntaxError(
                     f"Plain syntax error: There must be a fixed order how base modules are dependent ({module_name})."
                 )
         else:
-            ancestor_exported_definitions = process_required_modules(
-                plain_file_parse_result.required_modules,
+            ancestor_exported_definitions = process_base_modules(
+                plain_file_parse_result.base_modules,
                 template_dirs,
-                all_required_modules,
+                processed_base_modules,
                 modules_trace + [module_name],
-                required,
+                base_chain,
             )
 
         own_exported_definitions = list[mistletoe.block_token.token]()
@@ -790,22 +790,20 @@ def process_required_modules(
                             exported_concept, plain_file_parse_result.plain_source, renderer
                         )
                     )
-        required[module_name] = RequiredModule(
+        base_chain[module_name] = BaseModule(
             plain_file_parse_result, ancestor_exported_definitions, code_variables, own_exported_definitions
         )
         exported_definitions.extend(own_exported_definitions)
 
-        all_required_modules.append(module_name)
+        processed_base_modules.append(module_name)
 
     return exported_definitions
 
 
-def validate_required_modules(
-    required_modules: list[str], required: dict[str, RequiredModule], template_dirs: list[str]
-) -> None:
-    """Validate recorded required modules top-down, in listed order, each module once."""
-    for module_name in required_modules:
-        module = required[module_name]
+def validate_base_modules(base_modules: list[str], base_chain: dict[str, BaseModule], template_dirs: list[str]) -> None:
+    """Validate recorded base modules top-down, in listed order, each module once."""
+    for module_name in base_modules:
+        module = base_chain[module_name]
         if module.tree is not None:
             continue
 
@@ -813,7 +811,7 @@ def validate_required_modules(
         module.tree = validate_and_build_module_tree(
             module.parse_result, module_name, module.ancestor_exported_definitions, module.code_variables, template_dirs
         )
-        validate_required_modules(module.parse_result.required_modules, required, template_dirs)
+        validate_base_modules(module.parse_result.base_modules, base_chain, template_dirs)
 
 
 def process_exported_definitions(plain_source: dict, exported_definitions: list[mistletoe.block_token.token]) -> None:
@@ -864,7 +862,7 @@ def validate_module_structure(plain_file_parse_result: PlainFileParseResult, mod
     validate_functionalities_have_implementation_reqs(
         plain_file_parse_result.plain_source,
         module_name,
-        has_requires=bool(plain_file_parse_result.required_modules),
+        has_base=bool(plain_file_parse_result.base_modules),
     )
 
 
@@ -928,36 +926,39 @@ def _parse_module(
     # every base module top-down.
     validate_module_structure(plain_file_parse_result, module_name)
 
-    required: dict[str, RequiredModule] = {}
-    exported_definitions = process_required_modules(
-        plain_file_parse_result.required_modules,
+    base_chain: dict[str, BaseModule] = {}
+    exported_definitions = process_base_modules(
+        plain_file_parse_result.base_modules,
         template_dirs=template_dirs,
-        all_required_modules=[],
+        processed_base_modules=[],
         modules_trace=[],
-        required=required,
+        base_chain=base_chain,
     )
 
     marshalled_plain_source = validate_and_build_module_tree(
         plain_file_parse_result, module_name, exported_definitions, code_variables, template_dirs
     )
 
-    validate_required_modules(plain_file_parse_result.required_modules, required, template_dirs)
+    validate_base_modules(plain_file_parse_result.base_modules, base_chain, template_dirs)
     # The walk records modules deepest first, which is the chain order.
-    chain = [(chain_module_name, module.tree) for chain_module_name, module in required.items()]
+    chain = [(chain_module_name, module.tree) for chain_module_name, module in base_chain.items()]
 
-    return module_name, marshalled_plain_source, plain_file_parse_result.required_modules, chain
+    return module_name, marshalled_plain_source, plain_file_parse_result.base_modules, chain
 
 
 def plain_file_parser(plain_source_file_name: str, template_dirs: list[str]) -> tuple[str, dict, list[str]]:
-    """Parse a module, validating it and every module in its base chain."""
-    module_name, marshalled_plain_source, required_modules, _ = _parse_module(plain_source_file_name, template_dirs)
-    return module_name, marshalled_plain_source, required_modules
+    """Parse a module, validating it and every module in its base chain.
+
+    Returns ``(module name, marshalled plain source tree, base modules)``.
+    """
+    module_name, marshalled_plain_source, base_modules, _ = _parse_module(plain_source_file_name, template_dirs)
+    return module_name, marshalled_plain_source, base_modules
 
 
 def parse_module_chain(plain_file_name: str, template_dirs: list[str]) -> list[tuple[str, dict]]:
     """Parse a module and every module in its base chain.
 
-    Returns ``(module name, marshalled plain source tree)`` pairs: every required module
+    Returns ``(module name, marshalled plain source tree)`` pairs: every base module
     first, deepest ancestors first, then the module itself. A module reached through more
     than one ``base`` path appears once, at its first (deepest) position.
     """

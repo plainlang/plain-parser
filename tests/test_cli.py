@@ -166,15 +166,15 @@ def test_check_base64_blob_linked_resource(cli_specs_dir, capsys, monkeypatch, t
     )
 
 
-def test_check_invalid_linked_resource_in_required_module(cli_specs_dir, capsys, monkeypatch, tmp_path):
+def test_check_invalid_linked_resource_in_base_module(cli_specs_dir, capsys, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
-    exit_code, out, err = _run_check(capsys, os.path.join(cli_specs_dir, "requires_binary_resource_top.plain"))
+    exit_code, out, err = _run_check(capsys, os.path.join(cli_specs_dir, "base_binary_resource_top.plain"))
 
     assert exit_code == 1
     assert out == ""
     assert err.startswith(
-        "Error: Referenced resource 'binary.bin' in module 'requires_binary_resource_base' is a binary file."
+        "Error: Referenced resource 'binary.bin' in module 'base_binary_resource_base' is a binary file."
     )
 
 
@@ -520,8 +520,8 @@ def test_check_reports_ancestor_resource_before_frid_walk_error(cli_specs_dir, c
 
 
 @pytest.fixture
-def requires_specs_dir(get_test_data_path):
-    return get_test_data_path("data/requires")
+def base_specs_dir(get_test_data_path):
+    return get_test_data_path("data/base")
 
 
 def _run_parse(capsys, *argv):
@@ -583,27 +583,25 @@ def test_parse_reports_an_error_only_the_frid_walk_finds(cli_specs_dir, capsys):
         ("chain_fork_top.plain", ["chain_base", "chain_middle", "chain_fork_top"]),
     ],
 )
-def test_parse_prints_every_module_of_the_chain_deepest_ancestor_first(
-    requires_specs_dir, capsys, entry, expected_chain
-):
-    exit_code, out, _ = _run_parse(capsys, os.path.join(requires_specs_dir, entry))
+def test_parse_prints_every_module_of_the_chain_deepest_ancestor_first(base_specs_dir, capsys, entry, expected_chain):
+    exit_code, out, _ = _run_parse(capsys, os.path.join(base_specs_dir, entry))
 
     assert exit_code == 0
-    chain = plain_file.parse_module_chain(entry, [requires_specs_dir])
+    chain = plain_file.parse_module_chain(entry, [base_specs_dir])
     expected_modules = [{"module": name, "tree": json.loads(json.dumps(tree))} for name, tree in chain]
     assert [module["module"] for module in expected_modules] == expected_chain
     assert _parse_output(out)["modules"] == expected_modules
 
 
-def test_parse_diverging_requires_is_parser_error(requires_specs_dir, capsys):
-    exit_code, out, _ = _run_parse(capsys, os.path.join(requires_specs_dir, "diamond_requires_main.plain"))
+def test_parse_diverging_base_is_parser_error(base_specs_dir, capsys):
+    exit_code, out, _ = _run_parse(capsys, os.path.join(base_specs_dir, "diamond_base_main.plain"))
 
     assert exit_code == 1
     assert _parse_output(out)["type"] == "PlainSyntaxError"
 
 
-def _write_module(path, body="", requires=None):
-    front = "---\nbase:\n" + "".join(f"  - {name}\n" for name in requires) + "---\n\n" if requires else ""
+def _write_module(path, body="", base=None):
+    front = "---\nbase:\n" + "".join(f"  - {name}\n" for name in base) + "---\n\n" if base else ""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         front + "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nA functionality." + body
@@ -622,7 +620,7 @@ def test_parse_resolves_link_from_template_dir(cli_specs_dir, capsys):
     assert _parse_output(out)["resources"] == {"notes.md": "../tpl/notes.md"}
 
 
-@pytest.mark.parametrize("entry", ["binary_resource.plain", "requires_binary_resource_top.plain"])
+@pytest.mark.parametrize("entry", ["binary_resource.plain", "base_binary_resource_top.plain"])
 def test_parse_accepts_binary_resource_that_check_rejects(cli_specs_dir, capsys, entry):
     spec = os.path.join(cli_specs_dir, entry)
 
@@ -636,7 +634,7 @@ def test_parse_accepts_binary_resource_that_check_rejects(cli_specs_dir, capsys,
 
 
 def test_parse_lists_a_target_linked_from_two_modules_once(cli_specs_dir, capsys):
-    # shared_link_top.plain and the shared_link_helper.plain it requires both link notes.md.
+    # shared_link_top.plain and its base shared_link_helper.plain both link notes.md.
     exit_code, out, _ = _run_parse(capsys, os.path.join(cli_specs_dir, "shared_link_top.plain"))
 
     assert exit_code == 0

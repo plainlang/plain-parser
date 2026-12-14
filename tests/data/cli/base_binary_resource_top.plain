@@ -1,6 +1,6 @@
 ---
 base:
-  - requires_binary_resource_base
+  - base_binary_resource_base
 ---
 
 ***implementation reqs***

@@ -1,7 +1,6 @@
 ---
 base:
-  - normal_requires_1
-  - normal_requires_2
+  - circular_base_sub
 ---
 
 ***definitions***

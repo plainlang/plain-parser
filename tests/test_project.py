@@ -250,7 +250,7 @@ def test_scenarios_see_imported_and_exported_concepts(tmp_path, exports):
     assert scenario_ids(functionalities(result)["add-task"], plain_spec.CONFORMANCE_TESTS) == ["works"]
 
 
-def test_required_module_scenarios_do_not_see_the_top_modules_concepts(tmp_path):
+def test_base_module_scenarios_do_not_see_the_top_modules_concepts(tmp_path):
     write(
         tmp_path / "core.plain",
         "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n",
@@ -301,7 +301,7 @@ def test_a_test_plain_file_with_empty_sections_satisfies_the_check(tmp_path, con
     assert functionalities(result)["list-tasks"][plain_spec.CONFORMANCE_TESTS] == []
 
 
-def test_completeness_covers_the_required_modules_first(tmp_path):
+def test_completeness_covers_the_base_modules_first(tmp_path):
     write(
         tmp_path / "core.plain",
         "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# store-task\nIt stores.\n",

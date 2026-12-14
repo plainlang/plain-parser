@@ -98,7 +98,7 @@ functionality has a test plain file. Other config keys are ignored.
 ```python
 from plain_parser import plain_file_parser, project
 
-module_name, plain_source_tree, required_modules = plain_file_parser("my_spec.plain", ["."])
+module_name, plain_source_tree, base_modules = plain_file_parser("my_spec.plain", ["."])
 
 result = project.parse_project("my_spec.plain", ["."], ["tests"], require_test_plain_files=True)
 chain = result.chain  # (module name, plain source tree) pairs, deepest ancestor first, the module itself last

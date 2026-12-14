@@ -1,6 +1,7 @@
 ---
 base:
-  - circular_requires_sub
+  - diamond_base_1
+  - diamond_base_2
 ---
 
 ***definitions***

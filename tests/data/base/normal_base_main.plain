@@ -1,7 +1,7 @@
 ---
 base:
-  - independent_requires_1
-  - independent_requires_2
+  - normal_base_1
+  - normal_base_2
 ---
 
 ***definitions***
