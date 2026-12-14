@@ -160,6 +160,15 @@ def test_invalid_url_link(get_test_data_path):
         plain_file.plain_file_parser("plain_source_with_url_link.plain", [get_test_data_path("data/plainfile")])
 
 
+def test_link_to_a_plain_file_points_to_imports(tmp_path):
+    (tmp_path / "other.plain").write_text("***definitions***\n\n- :Thing: is a thing.\n")
+    (tmp_path / "top.plain").write_text(
+        "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nSee [other](other.plain).\n"
+    )
+    with pytest.raises(PlainSyntaxError, match=r"Please list the module under `imports:` to include definitions"):
+        plain_file.plain_file_parser("top.plain", [str(tmp_path)])
+
+
 def test_invalid_absolute_link(get_test_data_path):
     with pytest.raises(Exception, match="Only relative links are allowed."):
         plain_file.plain_file_parser(
@@ -303,7 +312,7 @@ def test_missing_impl_reqs_with_requires_adds_hint():
     plain_source = {plain_spec.NON_FUNCTIONAL_REQUIREMENTS: None}
     with pytest.raises(
         PlainSyntaxError,
-        match="not inherited through 'requires'",
+        match="not inherited from base modules — add them to this module, or list a module that provides them under 'imports'",
     ):
         plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_requires=True)
 
@@ -312,7 +321,7 @@ def test_missing_impl_reqs_without_requires_has_no_hint():
     plain_source = {plain_spec.NON_FUNCTIONAL_REQUIREMENTS: None}
     with pytest.raises(PlainSyntaxError) as exc_info:
         plain_file.validate_functionalities_have_implementation_reqs(plain_source, "my_app", has_requires=False)
-    assert "requires" not in str(exc_info.value)
+    assert "base modules" not in str(exc_info.value)
 
 
 def test_no_functional_specs_section(get_test_data_path):
@@ -883,7 +892,7 @@ def test_exported_concepts_valid(get_test_data_path, fixture):
     ("fixture", "expected_word"),
     [
         ("exported_concepts_defaults_exported.plain", "cannot export default concept"),
-        ("exported_concepts_inherited_reexported.plain", "cannot be re-exported"),
+        ("exported_concepts_inherited_reexported.plain", "from a base module cannot be re-exported"),
         ("exported_concepts_malformed.plain", "exports an invalid concept"),
         ("exported_concepts_missing_definition_example.plain", "'exported_concepts_missing_definition' exports"),
         ("exported_concepts_missing_definition.plain", "exports undefined concept"),

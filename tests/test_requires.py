@@ -10,17 +10,17 @@ def test_non_existent_require(get_test_data_path):
 
 
 def test_independent_requires(get_test_data_path):
-    with pytest.raises(Exception, match="There must be a fixed order how required modules are dependent"):
+    with pytest.raises(Exception, match="There must be a fixed order how base modules are dependent"):
         plain_file.plain_file_parser("independent_requires_main.plain", [get_test_data_path("data/requires")])
 
 
 def test_diamond_requires(get_test_data_path):
-    with pytest.raises(Exception, match="There must be a fixed order how required modules are dependent"):
+    with pytest.raises(Exception, match="There must be a fixed order how base modules are dependent"):
         plain_file.plain_file_parser("diamond_requires_main.plain", [get_test_data_path("data/requires")])
 
 
 def test_circular_requires(get_test_data_path):
-    with pytest.raises(Exception, match="Circular required module detected"):
+    with pytest.raises(Exception, match="Circular base module detected"):
         plain_file.plain_file_parser("circular_requires_main.plain", [get_test_data_path("data/requires")])
 
 
@@ -69,11 +69,11 @@ def test_plain_file_parser_validates_required_modules(get_test_data_path):
 def write_module(directory, module_name, exported_concepts, required_modules, definitions, functional_spec):
     # functional_spec=None writes a module without a ***functional specs*** section.
     exports = "".join(f"  - {concept}\n" for concept in exported_concepts)
-    requires = "".join(f"  - {required_module}\n" for required_module in required_modules)
+    base = "".join(f"  - {required_module}\n" for required_module in required_modules)
     (directory / f"{module_name}.plain").write_text(
         "---\n"
         + (f"exported_concepts:\n{exports}" if exported_concepts else "")
-        + (f"requires:\n{requires}" if required_modules else "")
+        + (f"base:\n{base}" if required_modules else "")
         + "---\n\n"
         "***definitions***\n\n"
         + "".join(f"- {definition}\n\n" for definition in definitions)
@@ -272,7 +272,7 @@ def test_requires_chain_is_accepted(tmp_path, requires_by_module, expected_chain
 def test_requires_diamond_is_rejected(tmp_path, requires_by_module):
     write_modules_using_required_exports(tmp_path, requires_by_module)
 
-    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how required modules are dependent"):
+    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how base modules are dependent"):
         plain_file.parse_module_chain("Top.plain", [str(tmp_path)])
 
 
@@ -280,7 +280,7 @@ def test_requires_diamond_is_rejected(tmp_path, requires_by_module):
 def test_requires_independent_branches_are_rejected(tmp_path, requires_by_module):
     write_modules_using_required_exports(tmp_path, requires_by_module)
 
-    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how required modules are dependent"):
+    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how base modules are dependent"):
         plain_file.parse_module_chain("Top.plain", [str(tmp_path)])
 
 
@@ -330,7 +330,7 @@ def test_required_modules_are_validated_top_down(tmp_path):
 def test_module_listed_twice_around_its_dependent_is_rejected(tmp_path):
     write_modules_using_required_exports(tmp_path, {"Top": ["Base", "Middle", "Base"], "Middle": ["Base"], "Base": []})
 
-    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how required modules are dependent"):
+    with pytest.raises(PlainSyntaxError, match="There must be a fixed order how base modules are dependent"):
         plain_file.parse_module_chain("Top.plain", [str(tmp_path)])
 
 

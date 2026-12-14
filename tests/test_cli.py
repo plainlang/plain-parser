@@ -210,7 +210,7 @@ def test_check_empty_template_dir_is_ignored(tmp_path, capsys, monkeypatch):
     spec_dir = tmp_path / "spec"
     spec_dir.mkdir()
     (spec_dir / "top.plain").write_text(
-        "---\nrequires:\n  - helper\n---\n\n***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nA functionality.\n"
+        "---\nbase:\n  - helper\n---\n\n***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nA functionality.\n"
     )
     monkeypatch.chdir(tmp_path)
 
@@ -237,7 +237,7 @@ def test_check_interrupted_exits_130_without_traceback(cli_specs_dir, capsys, mo
 
 
 _MODULE = "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nA functionality.\n"
-_TOP = "---\nrequires:\n  - helper\n---\n\n" + _MODULE
+_TOP = "---\nbase:\n  - helper\n---\n\n" + _MODULE
 
 
 def _project(tmp_path, config_name=None, config_text=None, template_subdir="template"):
@@ -579,7 +579,7 @@ def test_parse_reports_an_error_only_the_frid_walk_finds(cli_specs_dir, capsys):
     "entry, expected_chain",
     [
         ("chain_top.plain", ["chain_base", "chain_middle", "chain_top"]),
-        # chain_fork_top requires chain_base and chain_middle, which itself requires chain_base.
+        # chain_fork_top has bases chain_base and chain_middle, whose own base is chain_base.
         ("chain_fork_top.plain", ["chain_base", "chain_middle", "chain_fork_top"]),
     ],
 )
@@ -603,7 +603,7 @@ def test_parse_diverging_requires_is_parser_error(requires_specs_dir, capsys):
 
 
 def _write_module(path, body="", requires=None):
-    front = "---\nrequires:\n" + "".join(f"  - {name}\n" for name in requires) + "---\n\n" if requires else ""
+    front = "---\nbase:\n" + "".join(f"  - {name}\n" for name in requires) + "---\n\n" if requires else ""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         front + "***implementation reqs***\n\n- A req.\n\n***functional specs***\n\n# main\nA functionality." + body

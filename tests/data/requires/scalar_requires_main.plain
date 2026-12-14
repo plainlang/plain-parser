@@ -1,5 +1,5 @@
 ---
-requires: chain_base
+base: chain_base
 ---
 
 ***implementation reqs***

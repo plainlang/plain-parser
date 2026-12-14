@@ -2,9 +2,9 @@
 
 Python parser for [`***plain`](https://www.plainlang.org/docs/) specification files.
 
-Reads a `.plain` module with its `import` / `requires` chain and its test plain files, resolves Liquid templates,
-validates concepts and linked resources, and returns the marshalled specification tree of every module in the
-chain, with the test scenarios of each functionality merged in.
+Reads a `.plain` module with its imported modules, its base chain and its test plain files, resolves Liquid
+templates, validates concepts and linked resources, and returns the marshalled specification tree of every module
+in the base chain, with the test scenarios of each functionality merged in.
 
 ## Install
 
@@ -20,7 +20,7 @@ plain-parser parse <file.plain> [--template-dir DIR] [--tests-folder DIR]... [--
 plain-parser --version
 ```
 
-`check` and `parse` both parse the module and its `requires` chain, bind the test plain files under the tests
+`check` and `parse` both parse the module and its base chain, bind the test plain files under the tests
 folders to the functionalities, check that every linked resource is an existing file (not a directory), and walk
 the module's functionalities. They stop at the first error.
 
@@ -57,7 +57,7 @@ $ plain-parser parse my_spec.plain
 ```
 
 - `format_version`: `2`.
-- `modules`: every module in the `requires` chain, in build order: deepest ancestor first, the module itself last.
+- `modules`: every module in the `base` chain, in build order: deepest ancestor first, the module itself last.
   Each entry has the module name and its specification tree, in the shape described under *Python* below.
 - `resources`: every linked-resource target in the chain and its test plain files, as written in the spec, mapped
   to the path it resolves to, relative to the entry module's directory, with `/` as separator: `notes.md` when

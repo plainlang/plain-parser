@@ -1,5 +1,5 @@
 ---
-requires:
+base:
   - independent_requires_1
   - independent_requires_2
 ---

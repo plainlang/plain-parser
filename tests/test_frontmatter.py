@@ -7,13 +7,13 @@ from plain_parser.exceptions import PlainSyntaxError
 @pytest.mark.parametrize(
     "directive, value, detail",
     [
-        ("import", "", "List at least one module"),
+        ("imports", "", "List at least one module"),
         ("exported_concepts", "'  '", "List at least one concept"),
-        ("requires", "[core, null]", "lists an empty entry"),
+        ("base", "[core, null]", "lists an empty entry"),
         ("required_concepts", "[':A:', '  ']", "lists an empty entry"),
-        ("requires", "{core: x}", "Expected a list, e.g. `requires: [module_name]`"),
+        ("base", "{core: x}", "Expected a list, e.g. `base: [module_name]`"),
         ("exported_concepts", "{}", 'Expected a list, e.g. `exported_concepts: [":ConceptName:"]`'),
-        ("import", "[[core]]", "(`['core']`). Expected a module name"),
+        ("imports", "[[core]]", "(`['core']`). Expected a module name"),
         ("required_concepts", "[1]", "(`1`). Expected a concept"),
         ("exported_concepts", "\n  - :A:\n  - {}", "(`{}`). Expected a concept"),
     ],
@@ -29,14 +29,14 @@ def test_invalid_list_key_value_is_a_syntax_error(directive, value, detail):
 
 
 def test_frontmatter_error_without_a_module_name():
-    with pytest.raises(PlainSyntaxError, match="Module lists an invalid entry under `import:`"):
-        plain_file.read_plain_source_metadata("---\nimport: [1]\n---\n")
+    with pytest.raises(PlainSyntaxError, match="Module lists an invalid entry under `imports:`"):
+        plain_file.read_plain_source_metadata("---\nimports: [1]\n---\n")
 
 
 def test_explicit_empty_list_means_no_entries():
-    plain_source_obj = plain_file.read_plain_source_metadata("---\nrequires: []\n---\n")
+    plain_source_obj = plain_file.read_plain_source_metadata("---\nbase: []\n---\n")
 
-    assert plain_source_obj.metadata["requires"] == []
+    assert plain_source_obj.metadata["base"] == []
 
 
 @pytest.mark.parametrize(

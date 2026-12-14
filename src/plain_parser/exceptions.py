@@ -29,11 +29,11 @@ class MissingFunctionalitiesError(Exception):
 
 
 class ImportedModuleWithFunctionalitiesError(Exception):
-    """Raised when a module brought in via ``import`` contains functional specs.
+    """Raised when a module brought in via ``imports`` contains functional specs.
 
     This is a usage error, not a syntax error: the module is syntactically valid
     and would be fine as a render target, but functionalities are not allowed in
-    the import role.
+    the imports role.
     """
 
     pass
