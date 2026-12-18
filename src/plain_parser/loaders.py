@@ -24,33 +24,29 @@ def find_large_base64_blob(text: str) -> Optional[str]:
 
 
 def open_from(dirs, file_name):
-    for dir in dirs:
-        full_file_name = os.path.join(dir, file_name)
-        if not os.path.isfile(full_file_name):
-            continue
+    full_file_name = resolve_linked_resource(dirs, file_name)
+    if full_file_name is None:
+        return None
 
-        with open(full_file_name, "rb") as f:
-            content = f.read()
-        return content.decode("utf-8")
-
-    return None
+    with open(full_file_name, "rb") as f:
+        content = f.read()
+    return content.decode("utf-8")
 
 
 def find_resource_dir(dirs, file_name):
-    """Return the first dir in which file_name exists, or None if not found.
+    """Return the first dir that holds file_name as a file, skipping directories, or None.
 
-    Mirrors the search order used by open_from so that validating a linked resource and
-    loading it can never disagree.
+    Every search of the template dirs goes through here, so the link check and the loader find the same file.
     """
     for dir in dirs:
-        if os.path.exists(os.path.join(dir, file_name)):
+        if os.path.isfile(os.path.join(dir, file_name)):
             return dir
 
     return None
 
 
 def resolve_linked_resource(dirs, file_name):
-    """Return the first existing path for file_name across dirs, or None if not found."""
+    """Like find_resource_dir, but return the file's path."""
     resource_dir = find_resource_dir(dirs, file_name)
     return None if resource_dir is None else os.path.join(resource_dir, file_name)
 

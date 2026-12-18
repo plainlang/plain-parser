@@ -804,6 +804,68 @@ def test_parse_spec_resource_path_joined_onto_the_entry_dir_names_the_resolved_f
     assert os.path.samefile(joined, loaders.resolve_linked_resource([os.path.abspath(template_dir)], "notes.md"))
 
 
+def test_parse_skips_a_directory_with_the_name_of_the_linked_file(cli_specs_dir, capsys, tmp_path):
+    # The check while parsing and the loading agree: both take notes.md from the template dir.
+    shutil.copytree(os.path.join(cli_specs_dir, "template_link"), tmp_path / "template_link")
+    (tmp_path / "template_link" / "spec" / "notes.md").mkdir()
+    entry = str(tmp_path / "template_link" / "spec" / "top.plain")
+    template_dir = str(tmp_path / "template_link" / "tpl")
+
+    exit_code, out, _ = _run_parse(capsys, entry, "--template-dir", template_dir)
+
+    assert exit_code == 0
+    assert _parse_output(out)["resources"] == {"notes.md": "../tpl/notes.md"}
+    _assert_ok(_run_check(capsys, entry, "--template-dir", template_dir))
+
+
+def test_check_link_to_a_directory_is_not_a_file(cli_specs_dir, capsys, tmp_path):
+    shutil.copytree(os.path.join(cli_specs_dir, "template_link"), tmp_path / "template_link")
+    spec_dir = tmp_path / "template_link" / "spec"
+    (spec_dir / "notes.md").mkdir()
+
+    exit_code, out, err = _run_check(capsys, str(spec_dir / "top.plain"))
+
+    assert (exit_code, out) == (1, "")
+    assert err == (
+        "Error: Plain syntax error: Link notes.md is not a file. Linked resources are looked up relative to the "
+        f"following directories (highest to lowest precedence):\n  1. {spec_dir} (not a file here)\n"
+    )
+
+
+def test_check_link_marks_only_the_folder_where_something_is_in_the_way(tmp_path, capsys):
+    (tmp_path / "spec").mkdir()
+    (tmp_path / "spec" / "top.plain").write_text(
+        "***implementation reqs***\n\n- See [the notes](notes.md).\n\n***functional specs***\n\n# a-functionality\nA functionality.\n"
+    )
+    (tmp_path / "tpl" / "notes.md").mkdir(parents=True)
+
+    exit_code, out, err = _run_check(
+        capsys, str(tmp_path / "spec" / "top.plain"), "--template-dir", str(tmp_path / "tpl")
+    )
+
+    assert (exit_code, out) == (1, "")
+    assert "Link notes.md is not a file." in err
+    assert f"1. {tmp_path / 'spec'}\n  2. {tmp_path / 'tpl'} (not a file here)\n" in err
+
+
+def test_check_link_marks_every_folder_where_something_is_in_the_way(cli_specs_dir, capsys, tmp_path):
+    shutil.copytree(os.path.join(cli_specs_dir, "template_link"), tmp_path / "template_link")
+    spec_dir = tmp_path / "template_link" / "spec"
+    template_dir = tmp_path / "template_link" / "tpl"
+    (spec_dir / "notes.md").mkdir()
+    os.remove(template_dir / "notes.md")
+    try:
+        os.symlink(tmp_path / "nowhere", template_dir / "notes.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available")
+
+    exit_code, out, err = _run_check(capsys, str(spec_dir / "top.plain"), "--template-dir", str(template_dir))
+
+    assert (exit_code, out) == (1, "")
+    assert "Link notes.md is not a file." in err
+    assert f"1. {spec_dir} (not a file here)\n  2. {template_dir} (not a file here)\n" in err
+
+
 def test_parse_with_template_dir_from_config_prints_only_json(tmp_path, capsys):
     spec_dir = _project(tmp_path, "config.yaml", "template-dir: template\n")
 

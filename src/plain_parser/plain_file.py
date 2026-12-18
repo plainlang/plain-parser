@@ -118,18 +118,18 @@ def find_linked_resources(tokens, template_dirs, where: str = "") -> list[dict]:
                 f"Plain syntax error: Only relative links are allowed{where} (text: {link.node.children[0].content}, target: {link.node.target})."
             )
 
-        resolved_target = loaders.resolve_linked_resource(template_dirs, link.node.target)
-        if resolved_target is None:
-            searched_dirs = "\n".join(f"  {position}. {dir}" for position, dir in enumerate(template_dirs, start=1))
+        if loaders.find_resource_dir(template_dirs, link.node.target) is None:
+            # lexists: a broken symlink is in the way too.
+            in_the_way = [os.path.lexists(os.path.join(dir, link.node.target)) for dir in template_dirs]
+            searched_dirs = "\n".join(
+                f"  {position}. {dir}" + (" (not a file here)" if blocked else "")
+                for position, (dir, blocked) in enumerate(zip(template_dirs, in_the_way), start=1)
+            )
+            problem = "is not a file" if any(in_the_way) else "does not exist"
             raise PlainSyntaxError(
-                f"Plain syntax error: Link {link.node.target}{where} does not exist. "
+                f"Plain syntax error: Link {link.node.target}{where} {problem}. "
                 f"Linked resources are looked up relative to the following directories "
                 f"(highest to lowest precedence):\n{searched_dirs}"
-            )
-
-        if not os.path.isfile(resolved_target):
-            raise PlainSyntaxError(
-                f"Plain syntax error: Link {link.node.target}{where} must be a file (resolved to {resolved_target})."
             )
 
         if len(link.node.children) != 1:

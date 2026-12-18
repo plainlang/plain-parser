@@ -136,14 +136,19 @@ def test_resolve_linked_resource_parent_relative_path():
         assert resolve_linked_resource([spec_dir], "../shared.md") == os.path.join(spec_dir, "../shared.md")
 
 
-def test_resolve_linked_resource_directory_in_first_dir_shadows_file_in_second():
-    # Parity with codeplain: existence, not file-ness, decides the match.
+def test_resolve_linked_resource_skips_a_directory_with_the_name_of_the_file():
     with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
         os.mkdir(os.path.join(first, "notes.md"))
         with open(os.path.join(second, "notes.md"), "w") as f:
-            f.write("x")
+            f.write("from the second dir")
 
-        assert resolve_linked_resource([first, second], "notes.md") == os.path.join(first, "notes.md")
+        assert resolve_linked_resource([first, second], "notes.md") == os.path.join(second, "notes.md")
+        assert find_resource_dir([first, second], "notes.md") == second
+        assert resolve_linked_resource([first], "notes.md") is None
+        # The loader reads the same file.
+        assert load_linked_resources([first, second], [{"target": "notes.md"}], "my_thing") == {
+            "notes.md": "from the second dir"
+        }
 
 
 def _load_template_fixture(name):
@@ -188,6 +193,17 @@ def test_liquid_error_message_without_position():
 
     error = LiquidSyntaxError("missing expression", token=None)
     assert liquid_error_message(error) == "Plain syntax error: Invalid Liquid: missing expression"
+
+
+def test_read_module_plain_source_skips_a_directory_with_the_module_name():
+    from plain_parser.plain_file import read_module_plain_source
+
+    with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+        os.mkdir(os.path.join(first, "helper.plain"))
+        with open(os.path.join(second, "helper.plain"), "w") as f:
+            f.write("from the second dir\n")
+
+        assert read_module_plain_source("helper", [first, second]) == "from the second dir\n"
 
 
 def test_find_resource_dir_returns_the_dir_not_the_joined_path():
