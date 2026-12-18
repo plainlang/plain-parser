@@ -11,7 +11,7 @@ import mistletoe.block_token
 from liquid2 import DictLoader, Environment
 from mistletoe.block_token import Heading, List, Paragraph, Quote
 from mistletoe.markdown_renderer import BlankLine, Fragment, MarkdownRenderer
-from mistletoe.span_token import Emphasis, Link, RawText, SpanToken, Strong
+from mistletoe.span_token import Emphasis, Image, Link, RawText, SpanToken, Strong
 from mistletoe.token import Token
 from mistletoe.utils import traverse
 
@@ -110,6 +110,15 @@ def find_linked_resources(tokens, template_dirs, where: str = "") -> list[dict]:
 
     ``where`` names the place of the links in error messages, e.g. " in test plain file 'tests/m/f.plain'".
     """
+    for image in (image for token in tokens for image in traverse(token, klass=Image)):
+        alt = "".join(child.content for child in image.node.children if isinstance(child, RawText))
+        # A link needs text, so an image without alt text gets its file name.
+        text = alt or os.path.basename(image.node.src)
+        raise PlainSyntaxError(
+            f"Plain syntax error: Inline image syntax is not supported{where}. To reference this file, use "
+            f"[{text}]({image.node.src}) instead of ![{alt}]({image.node.src})."
+        )
+
     linked_resources = []
     for link in (link for token in tokens for link in traverse(token, klass=Link)):
         parsed_url = urlparse(link.node.target)

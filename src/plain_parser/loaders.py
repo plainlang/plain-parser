@@ -1,12 +1,18 @@
 import os
 import re
-from typing import Optional
+from dataclasses import dataclass
+from typing import Optional, Union
 
 from liquid2 import Environment, FileSystemLoader, StrictUndefined
 from liquid2.exceptions import LiquidSyntaxError, UndefinedError
 
 from plain_parser import plain_spec
-from plain_parser.exceptions import PlainSyntaxError, UnsupportedBase64Content, UnsupportedResourceType
+from plain_parser.exceptions import (
+    PlainSyntaxError,
+    UnsupportedBase64Content,
+    UnsupportedImage,
+    UnsupportedResourceType,
+)
 from plain_parser.liquid_nodes import Plain2CodeIncludeTag, Plain2CodeLoaderMixin
 
 MAX_BASE64_BLOB_LENGTH = 8192
@@ -23,6 +29,24 @@ def find_large_base64_blob(text: str) -> Optional[str]:
     return match.group(0) if match else None
 
 
+# The images a .plain file can link, by lowercased extension: their MIME type, name and leading bytes.
+_IMAGE_TYPES = {
+    ".png": ("image/png", "PNG", b"\x89PNG\r\n\x1a\n"),
+    ".jpg": ("image/jpeg", "JPEG", b"\xff\xd8\xff"),
+    ".jpeg": ("image/jpeg", "JPEG", b"\xff\xd8\xff"),
+}
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class LinkedImage:
+    """A linked PNG or JPEG image, as load_linked_resources returns it."""
+
+    mime_type: str
+    data: bytes
+
+
 def open_from(dirs, file_name):
     full_file_name = resolve_linked_resource(dirs, file_name)
     if full_file_name is None:
@@ -31,6 +55,29 @@ def open_from(dirs, file_name):
     with open(full_file_name, "rb") as f:
         content = f.read()
     return content.decode("utf-8")
+
+
+def _load_image(path: str, file_name: str, extension: str, module_name: str) -> LinkedImage:
+    mime_type, type_name, signature = _IMAGE_TYPES[extension]
+
+    with open(path, "rb") as f:
+        data = f.read(MAX_IMAGE_BYTES + 1)
+        size = os.fstat(f.fileno()).st_size
+    if len(data) > MAX_IMAGE_BYTES:
+        raise UnsupportedImage(
+            f"Referenced image '{file_name}' in module '{module_name}' is {size / 1024 / 1024:.1f} MiB "
+            f"({size} bytes). Images can be at most {MAX_IMAGE_BYTES // 1024 // 1024} MiB "
+            f"({MAX_IMAGE_BYTES} bytes). Make the image smaller, or link a smaller one."
+        )
+
+    if not data.startswith(signature):
+        raise UnsupportedImage(
+            f"Referenced image '{file_name}' in module '{module_name}' is not a {type_name} image: "
+            f"its leading bytes do not match the {type_name} signature. "
+            f"Save the file as {type_name}, or give it the extension of its real type."
+        )
+
+    return LinkedImage(mime_type=mime_type, data=data)
 
 
 def find_resource_dir(dirs, file_name):
@@ -67,24 +114,43 @@ def relative_resource_path(base_dir: str, resource_dir: str, target: str) -> str
     return rel_dir.replace(os.sep, "/") + "/" + target
 
 
-def load_linked_resources(template_dirs: list[str], resources_list, module_name: str):
-    linked_resources = {}
+def load_linked_resources(
+    template_dirs: list[str], resources_list, module_name: str
+) -> dict[str, Union[str, LinkedImage]]:
+    """Read every linked file: text as str, a PNG or JPEG image as LinkedImage."""
+    linked_resources: dict[str, Union[str, LinkedImage]] = {}
 
     for resource in resources_list:
         file_name = resource["target"]
         if file_name in linked_resources:
             continue
 
+        path = resolve_linked_resource(template_dirs, file_name)
+        if path is None:
+            raise FileNotFoundError(f"Resource file '{file_name}' referenced in module '{module_name}' not found.")
+
+        extension = os.path.splitext(file_name)[1].lower()
+        if extension in _IMAGE_TYPES:
+            linked_resources[file_name] = _load_image(path, file_name, extension, module_name)
+            continue
+
+        # An SVG is text, so the binary check below would let it through.
+        if extension == ".svg":
+            raise UnsupportedImage(
+                f"Referenced image '{file_name}' in module '{module_name}' is an SVG image, which is not supported. "
+                "Only PNG and JPEG images (.png, .jpg, .jpeg) can be referenced from a .plain file. "
+                "Export it to one of these formats and reference that file."
+            )
+
         try:
-            content = open_from(template_dirs, file_name)
+            with open(path, "rb") as f:
+                content = f.read().decode("utf-8")
         except UnicodeDecodeError:
             raise UnsupportedResourceType(
                 f"Referenced resource '{file_name}' in module '{module_name}' is a binary file. "
-                f"Only text files (e.g. .md, .txt, .json, .yaml) can be referenced from a .plain file."
+                "Only text files (e.g. .md, .txt, .json, .yaml) and PNG or JPEG images (.png, .jpg, .jpeg) "
+                "can be referenced from a .plain file."
             )
-
-        if content is None:
-            raise FileNotFoundError(f"Resource file '{file_name}' referenced in module '{module_name}' not found.")
 
         blob = find_large_base64_blob(content)
         if blob is not None:

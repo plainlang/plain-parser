@@ -10,6 +10,12 @@ class UnsupportedResourceType(Exception):
     pass
 
 
+class UnsupportedImage(UnsupportedResourceType):
+    """Raised when a linked image is an SVG, is too large, or its bytes are not of its type."""
+
+    pass
+
+
 class InvalidFridArgument(Exception):
     pass
 

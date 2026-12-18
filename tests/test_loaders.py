@@ -4,9 +4,10 @@ import tempfile
 
 import pytest
 
-from plain_parser.exceptions import UnsupportedBase64Content, UnsupportedResourceType
+from plain_parser.exceptions import UnsupportedBase64Content, UnsupportedImage, UnsupportedResourceType
 from plain_parser.loaders import (
     MAX_BASE64_BLOB_LENGTH,
+    LinkedImage,
     find_resource_dir,
     load_linked_resources,
     relative_resource_path,
@@ -30,17 +31,149 @@ def test_load_linked_resources_text_file(template_dir):
     assert result == {"notes.md": "# hello"}
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+JPEG_SIGNATURE = b"\xff\xd8\xff"
+
+
+def _write(template_dir, name, data):
+    with open(os.path.join(template_dir, name), "wb") as f:
+        f.write(data)
+
+
+def _load(template_dir, *targets):
+    return load_linked_resources([template_dir], [{"text": t, "target": t} for t in targets], "my_thing")
+
+
 def test_load_linked_resources_binary_file_raises_unsupported_resource_type(template_dir):
-    file_path = os.path.join(template_dir, "icon.png")
-    with open(file_path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe\xfd")
+    _write(template_dir, "data.bin", b"\x00\x01\xff\xfe\xfd")
 
     with pytest.raises(UnsupportedResourceType) as exc_info:
-        load_linked_resources([template_dir], [{"text": "Icon", "target": "icon.png"}], "my_thing")
+        _load(template_dir, "data.bin")
 
-    assert "icon.png" in str(exc_info.value)
-    assert "binary file" in str(exc_info.value)
-    assert "my_thing" in str(exc_info.value)
+    message = str(exc_info.value)
+    assert "data.bin" in message
+    assert "is a binary file" in message
+    assert "my_thing" in message
+    assert ".png" in message and ".jpg" in message and ".jpeg" in message
+
+
+def test_load_linked_resources_gif_is_a_binary_file_not_an_image(template_dir):
+    _write(template_dir, "anim.gif", b"GIF89a\x01\x00\x01\x00\x80\xff\x00")
+
+    with pytest.raises(UnsupportedResourceType, match="is a binary file") as exc_info:
+        _load(template_dir, "anim.gif")
+
+    assert not isinstance(exc_info.value, UnsupportedImage)
+
+
+@pytest.mark.parametrize(
+    "name, signature, mime_type",
+    [
+        ("mockup.png", PNG_SIGNATURE, "image/png"),
+        ("photo.jpg", JPEG_SIGNATURE, "image/jpeg"),
+        ("photo.jpeg", JPEG_SIGNATURE, "image/jpeg"),
+        ("Mockup.PnG", PNG_SIGNATURE, "image/png"),
+    ],
+)
+def test_load_linked_resources_image_is_returned_as_linked_image(template_dir, name, signature, mime_type):
+    data = signature + b"\x00\xff\xfe" * 10
+    _write(template_dir, name, data)
+
+    assert _load(template_dir, name) == {name: LinkedImage(mime_type=mime_type, data=data)}
+
+
+def test_load_linked_resources_image_at_the_size_limit_is_accepted(template_dir):
+    data = PNG_SIGNATURE + b"\x00" * (5_242_880 - len(PNG_SIGNATURE))
+    _write(template_dir, "big.png", data)
+
+    assert _load(template_dir, "big.png")["big.png"].data == data
+
+
+def test_load_linked_resources_image_over_the_size_limit_raises(template_dir):
+    size = 5_242_881
+    _write(template_dir, "huge.png", PNG_SIGNATURE + b"\x00" * (size - len(PNG_SIGNATURE)))
+
+    with pytest.raises(UnsupportedImage) as exc_info:
+        _load(template_dir, "huge.png")
+
+    message = str(exc_info.value)
+    assert "huge.png" in message
+    assert "my_thing" in message
+    assert "5242881" in message
+    assert "5242880" in message
+
+
+@pytest.mark.parametrize(
+    "name, data, expected_type",
+    [
+        ("cut.png", PNG_SIGNATURE[:4] + b"\x00" * 8, "PNG"),
+        ("photo.png", JPEG_SIGNATURE + b"\xe0\x00\x10JFIF", "PNG"),
+        ("mockup.jpg", PNG_SIGNATURE + b"\x00\x00", "JPEG"),
+        ("empty.jpeg", b"", "JPEG"),
+    ],
+)
+def test_load_linked_resources_image_with_wrong_content_raises(template_dir, name, data, expected_type):
+    _write(template_dir, name, data)
+
+    with pytest.raises(UnsupportedImage) as exc_info:
+        _load(template_dir, name)
+
+    message = str(exc_info.value)
+    assert name in message
+    assert "my_thing" in message
+    assert expected_type in message
+
+
+@pytest.mark.parametrize("name", ["logo.svg", "LOGO.SVG"])
+def test_load_linked_resources_svg_raises_unsupported_image(template_dir, name):
+    _write(template_dir, name, b'<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+
+    # Code that catches UnsupportedResourceType still catches it.
+    with pytest.raises(UnsupportedResourceType) as exc_info:
+        _load(template_dir, name)
+
+    assert isinstance(exc_info.value, UnsupportedImage)
+
+    message = str(exc_info.value)
+    assert name in message and "my_thing" in message
+    assert "SVG" in message
+    assert ".png" in message and ".jpg" in message and ".jpeg" in message
+
+
+def test_load_linked_resources_missing_svg_raises_file_not_found(template_dir):
+    with pytest.raises(FileNotFoundError, match="missing.svg"):
+        _load(template_dir, "missing.svg")
+
+
+def test_load_linked_resources_svg_markup_in_a_text_file_is_text(template_dir):
+    _write(template_dir, "icon.txt", b"<svg></svg>")
+
+    assert _load(template_dir, "icon.txt") == {"icon.txt": "<svg></svg>"}
+
+
+def test_load_linked_resources_image_with_base64_like_run_is_not_flagged(template_dir):
+    data = PNG_SIGNATURE + b"A" * (MAX_BASE64_BLOB_LENGTH * 2)
+    _write(template_dir, "mockup.png", data)
+
+    assert _load(template_dir, "mockup.png") == {"mockup.png": LinkedImage("image/png", data)}
+
+
+def test_load_linked_resources_mixed_text_and_images_keep_their_order(template_dir):
+    png = PNG_SIGNATURE + b"\x01"
+    jpeg = JPEG_SIGNATURE + b"\x02"
+    _write(template_dir, "a.png", png)
+    _write(template_dir, "b.md", b"# b")
+    _write(template_dir, "c.jpg", jpeg)
+    _write(template_dir, "d.txt", b"d")
+
+    result = _load(template_dir, "d.txt", "a.png", "b.md", "c.jpg")
+
+    assert list(result.items()) == [
+        ("d.txt", "d"),
+        ("a.png", LinkedImage("image/png", png)),
+        ("b.md", "# b"),
+        ("c.jpg", LinkedImage("image/jpeg", jpeg)),
+    ]
 
 
 def test_load_linked_resources_missing_file_raises_file_not_found(template_dir):
@@ -229,3 +362,10 @@ def test_relative_resource_path_prefixes_the_dir_lexically_and_keeps_the_target(
 def test_relative_resource_path_falls_back_to_absolute_with_forward_slashes(monkeypatch):
     monkeypatch.setattr(os.path, "relpath", lambda *args: (_ for _ in ()).throw(ValueError("different drives")))
     assert relative_resource_path("/p/spec", "/q/tpl", "notes.md") == "/q/tpl/notes.md"
+
+
+@pytest.mark.parametrize("name", ["diagram.png.md", "png"])
+def test_load_linked_resources_extension_decides_whether_a_file_is_an_image(template_dir, name):
+    _write(template_dir, name, b"some text\n")
+
+    assert _load(template_dir, name) == {name: "some text\n"}
