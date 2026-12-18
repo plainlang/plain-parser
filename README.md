@@ -74,7 +74,9 @@ Exit `0` on success. On a parser error the JSON is `{"format_version": 2, "type"
 
 ### Options and exit codes
 
-Modules and `{% include %}` templates are looked up in the `.plain` file's directory, then in `--template-dir`.
+Modules, `{% include %}` templates, and linked resources are looked up in the entry `.plain` file's directory,
+then in `--template-dir`. For a linked resource, the first regular file wins: a directory with the target name
+is skipped, and the link fails if no file is found.
 When `--template-dir` is not given, it is read from the `template-dir` key of `config.yaml` (or the file named by
 `--config-name`), found next to the `.plain` file or in the working directory. Finding it in both is a usage
 error. The config file is read even when `--template-dir` is given, so a malformed one fails the run either way.
