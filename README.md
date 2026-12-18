@@ -21,16 +21,19 @@ plain-parser --version
 ```
 
 `check` and `parse` both parse the module and its base chain, bind the test plain files under the tests
-folders to the functionalities, check that every linked resource is an existing file (not a directory), and walk
-the module's functionalities. They stop at the first error.
+folders to the functionalities, resolve linked resources, and walk the module's functionalities. They stop at the
+first error.
+
+Link a resource with an ordinary Markdown link, such as `[mockup](mockup.png)`. Both commands reject inline image
+syntax (`![mockup](mockup.png)`).
 
 `--version` prints `plain-parser <version>`.
 
 ### `check`
 
-Validates the module. In addition to the steps above it reads every linked file and rejects binary files and
-files holding a large base64 blob. When the config file names a `conformance-tests-script`, every functionality
-of every module in the chain needs a test plain file bound to it; the sections of the file may be empty.
+`check` validates the module and reads each linked file. PNG and JPEG images (`.png`, `.jpg`, `.jpeg`) must be at
+most 5 MiB and start with the signature for their extension. `.svg` files are rejected. Extensions are
+case-insensitive. All other linked files must be UTF-8 text without large base64 blobs.
 
 ```
 $ plain-parser check my_spec.plain
@@ -82,11 +85,11 @@ When `--template-dir` is not given, it is read from the `template-dir` key of `c
 error. The config file is read even when `--template-dir` is given, so a malformed one fails the run either way.
 
 Test plain files are the `.plain` files under the tests folders: those given with `--tests-folder` (repeat the
-option for more than one), else the `tests-folder` key of the config file (a string or a list). Without both, no test
-plain files are read, and a config file that names a `conformance-tests-script` makes that a usage error. A test
-directory that does not exist is skipped. Linked resources in a scenario are looked up
-as in a module. The `conformance-tests-script` key of the config file turns on the check that every
-functionality has a test plain file. Other config keys are ignored.
+option for more than one), else the `tests-folder` key of the config file (a string or a list). Without both, no
+test plain files are read, and a config file that names a `conformance-tests-script` makes that a usage error. A
+test directory that does not exist is skipped. When `conformance-tests-script` is set, every functionality in the
+base chain, including those in the entry module, needs a test plain file; its sections may be empty. Other config
+keys are ignored.
 
 | Exit code | Meaning |
 |---|---|
@@ -112,6 +115,9 @@ of `{"markdown": ..., "linked_resources": [...]}` entries. `functional specs` is
 heading in file order; each test entry is `{"id", "text", "linked_resources"}` with the scenario text as written.
 `plain_parser.plain_spec` has helpers for walking functionalities by func-id (`get_frids`,
 `get_specifications_for_frid`, `collect_linked_resources`).
+
+`plain_parser.loaders.load_linked_resources()` maps each link target to its contents: a `str` for text files or a
+`plain_parser.loaders.LinkedImage` with `mime_type` and raw `data` bytes for images.
 
 ## Development
 

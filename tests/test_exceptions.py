@@ -9,6 +9,7 @@ from plain_parser import exceptions
         "PlainSyntaxError",
         "UnsupportedBase64Content",
         "UnsupportedResourceType",
+        "UnsupportedImage",
         "InvalidFridArgument",
         "InvalidLiquidVariableName",
         "ModuleDoesNotExistError",

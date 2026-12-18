@@ -153,6 +153,46 @@ def test_check_binary_linked_resource(cli_specs_dir, capsys, monkeypatch, tmp_pa
     assert err.startswith("Error: Referenced resource 'binary.bin' in module 'binary_resource' is a binary file.")
 
 
+def test_check_passes_on_linked_png_and_jpeg_images(cli_specs_dir, capsys):
+    _assert_ok(_run_check(capsys, os.path.join(cli_specs_dir, "images", "images.plain")))
+
+
+@pytest.mark.parametrize(
+    "written, suggested",
+    [
+        ("![the mockup](mockup.png)", "[the mockup](mockup.png)"),
+        ("![](mockup.png)", "[mockup.png](mockup.png)"),
+    ],
+)
+def test_check_rejects_inline_image_syntax(cli_specs_dir, capsys, tmp_path, written, suggested):
+    shutil.copy(os.path.join(cli_specs_dir, "images", "mockup.png"), tmp_path)
+    (tmp_path / "inline.plain").write_text(
+        f"***implementation reqs***\n\n- Follow {written}.\n\n***functional specs***\n\n# a-functionality\nA functionality.\n"
+    )
+
+    exit_code, out, err = _run_check(capsys, str(tmp_path / "inline.plain"))
+
+    assert (exit_code, out) == (1, "")
+    assert err == (
+        "Error: Plain syntax error: Inline image syntax is not supported. To reference this file, use "
+        f"{suggested} instead of {written}.\n"
+    )
+
+
+def test_check_fails_on_linked_svg(tmp_path, capsys):
+    (tmp_path / "logo.plain").write_text(
+        "***implementation reqs***\n\n- Show [the logo](logo.svg).\n\n***functional specs***\n\n# a-functionality\nA functionality.\n"
+    )
+    (tmp_path / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>\n')
+
+    exit_code, out, err = _run_check(capsys, str(tmp_path / "logo.plain"))
+
+    assert (exit_code, out) == (1, "")
+    assert err.startswith(
+        "Error: Referenced image 'logo.svg' in module 'logo' is an SVG image, which is not supported."
+    )
+
+
 def test_check_base64_blob_linked_resource(cli_specs_dir, capsys, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 

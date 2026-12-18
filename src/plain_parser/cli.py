@@ -37,8 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     check_parser = subparsers.add_parser(
         "check",
-        help="Validate a .plain module, its base chain and its test plain files, and read every linked file: "
-        "binary files and large base64 blobs are rejected.",
+        help="Validate a .plain module, its base chain and its test plain files, and read every linked file. "
+        "PNG and JPEG images are accepted. SVG images, other binary files and large base64 blobs are rejected.",
     )
     parse_parser = subparsers.add_parser(
         "parse",
@@ -148,9 +148,9 @@ def parse_spec(
     FRIDs; raise on the first error.
 
     Without ``tests_folders`` no test plain files are read. With ``require_test_plain_files``, every functionality needs a
-    test plain file bound to it. With ``load_resources``, each module's linked files are
-    also read and checked (text only, no large base64 blob) right after that module's links are collected, so a
-    resource error is reported before a FRID-walk error.
+    test plain file bound to it. With ``load_resources``, each module's linked files are also read and checked (text
+    or a PNG or JPEG image, no large base64 blob) right after that module's links are collected, so a resource error
+    is reported before a FRID-walk error.
     """
     # Absolute, so the chain parse and the resource paths below search the same directories.
     entry_dir = os.path.dirname(os.path.abspath(plain_file_path))
