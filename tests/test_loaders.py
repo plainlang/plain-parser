@@ -83,14 +83,14 @@ def test_load_linked_resources_image_is_returned_as_linked_image(template_dir, n
 
 
 def test_load_linked_resources_image_at_the_size_limit_is_accepted(template_dir):
-    data = PNG_SIGNATURE + b"\x00" * (5_242_880 - len(PNG_SIGNATURE))
+    data = PNG_SIGNATURE + b"\x00" * (3_670_016 - len(PNG_SIGNATURE))
     _write(template_dir, "big.png", data)
 
     assert _load(template_dir, "big.png")["big.png"].data == data
 
 
 def test_load_linked_resources_image_over_the_size_limit_raises(template_dir):
-    size = 5_242_881
+    size = 3_670_017
     _write(template_dir, "huge.png", PNG_SIGNATURE + b"\x00" * (size - len(PNG_SIGNATURE)))
 
     with pytest.raises(UnsupportedImage) as exc_info:
@@ -99,8 +99,8 @@ def test_load_linked_resources_image_over_the_size_limit_raises(template_dir):
     message = str(exc_info.value)
     assert "huge.png" in message
     assert "my_thing" in message
-    assert "5242881" in message
-    assert "5242880" in message
+    assert "is 3.5 MiB (3670017 bytes)" in message
+    assert "at most 3.5 MiB (3670016 bytes)" in message
 
 
 @pytest.mark.parametrize(
