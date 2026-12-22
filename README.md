@@ -32,7 +32,7 @@ syntax (`![mockup](mockup.png)`).
 ### `check`
 
 `check` validates the module and reads each linked file. PNG and JPEG images (`.png`, `.jpg`, `.jpeg`) must be at
-most 5 MiB and start with the signature for their extension. `.svg` files are rejected. Extensions are
+most 3.5 MiB and start with the signature for their extension. `.svg` files are rejected. Extensions are
 case-insensitive. All other linked files must be UTF-8 text without large base64 blobs.
 
 ```

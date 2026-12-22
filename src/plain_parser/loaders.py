@@ -36,7 +36,7 @@ _IMAGE_TYPES = {
     ".jpeg": ("image/jpeg", "JPEG", b"\xff\xd8\xff"),
 }
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_BYTES = int(3.5 * 1024 * 1024)
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ def _load_image(path: str, file_name: str, extension: str, module_name: str) -> 
     if len(data) > MAX_IMAGE_BYTES:
         raise UnsupportedImage(
             f"Referenced image '{file_name}' in module '{module_name}' is {size / 1024 / 1024:.1f} MiB "
-            f"({size} bytes). Images can be at most {MAX_IMAGE_BYTES // 1024 // 1024} MiB "
+            f"({size} bytes). Images can be at most {MAX_IMAGE_BYTES / 1024 / 1024:.1f} MiB "
             f"({MAX_IMAGE_BYTES} bytes). Make the image smaller, or link a smaller one."
         )
 
